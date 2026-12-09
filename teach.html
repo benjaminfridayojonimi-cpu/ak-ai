@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teach AK AI</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#0b141b;--field:#16252d;--card:#12202a;--ink:#eef6f3;--muted:#8aa3a0;--accent:#196644;--line:#223540;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:680px;padding:16px;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1{font-size:22px;margin:4px 0 8px}
+label{display:block;margin:14px 0 6px;color:var(--muted);font-size:14px}
+input,textarea{width:100%;background:var(--field);border:1px solid var(--line);border-radius:12px;color:var(--ink);font:inherit;padding:12px}
+textarea{min-height:280px;resize:vertical}
+button{font:inherit;border:0;border-radius:24px;padding:12px 20px;background:var(--accent);color:#fff;cursor:pointer;margin:12px 8px 0 0}
+button.alt{background:var(--field);border:1px solid var(--line)}
+button.q{display:block;width:100%;text-align:left;border-radius:12px;background:var(--card);border:1px solid var(--line);margin:8px 0 0;padding:10px 12px}
+#out{margin-top:14px;white-space:pre-wrap;color:#cfe3dc}
+.hint{color:var(--muted);font-size:14px;margin:0}
+pre{background:var(--card);border-radius:12px;padding:10px 12px;font-size:13px;overflow-x:auto;margin:8px 0 0}
+:focus-visible{outline:2px solid #37674f;outline-offset:2px}
+</style>
+</head>
+<body>
+<h1>Teach AK AI</h1>
+<p class="hint">Add entries in this format. Separate entries with a line of three dashes. L is optional: 1 is the first answer, 2 and up are simpler versions of the same question (use the exact same Q text).</p>
+<pre>Q: What is the Bible?
+A: The Bible is the holy book of Christians.
+---
+Q: What is the Bible?
+L: 2
+A: It is a collection of old writings that Christians read to learn about God.</pre>
+
+<label for="url">Supabase URL</label>
+<input id="url" placeholder="https://xxxx.supabase.co" autocomplete="off">
+<label for="anon">Supabase anon key</label>
+<input id="anon" autocomplete="off">
+<label for="admin">Admin key (not saved)</label>
+<input id="admin" type="password" autocomplete="off">
+
+<label for="data">Your information</label>
+<textarea id="data" placeholder="Q: ...&#10;A: ...&#10;---&#10;Q: ...&#10;A: ..."></textarea>
+<button id="add">Add to AK AI</button>
+<button id="list" class="alt">Show unanswered questions</button>
+<div id="out" role="status"></div>
+<div id="un"></div>
+
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  var SUF=' (needs a simpler explanation)';
+  try{$('url').value=localStorage.getItem('ak_url')||'';$('anon').value=localStorage.getItem('ak_anon')||''}catch(e){}
+
+  function call(body){
+    var url=$('url').value.trim().replace(/\/$/,''),anon=$('anon').value.trim();
+    try{localStorage.setItem('ak_url',url);localStorage.setItem('ak_anon',anon)}catch(e){}
+    body.admin_key=$('admin').value;
+    return fetch(url+'/functions/v1/teach',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+anon,'apikey':anon},body:JSON.stringify(body)}).then(function(r){return r.json()});
+  }
+
+  function parse(txt){
+    var items=[];
+    txt.split(/^\s*-{3,}\s*$/m).forEach(function(block){
+      var cur=null,o={question:'',answer:'',level:1};
+      block.split('\n').forEach(function(line){
+        var m=line.match(/^\s*(Q|A|L)\s*:\s*(.*)$/i);
+        if(m){cur=m[1].toUpperCase();
+          if(cur==='Q')o.question=m[2].trim();
+          else if(cur==='A')o.answer=m[2];
+          else o.level=parseInt(m[2],10)||1;}
+        else if(cur==='A'){o.answer+='\n'+line}
+        else if(cur==='Q'&&line.trim()){o.question+=' '+line.trim()}
+      });
+      o.answer=o.answer.trim();
+      if(o.question||o.answer)items.push(o);
+    });
+    return items;
+  }
+
+  $('add').onclick=async function(){
+    var items=parse($('data').value);
+    if(!items.length){$('out').textContent='Nothing to add. Use the Q: and A: format.';return}
+    var added=0,failed=[];
+    for(var i=0;i<items.length;i+=20){
+      $('out').textContent='Adding '+Math.min(i+20,items.length)+' of '+items.length+'…';
+      try{
+        var r=await call({items:items.slice(i,i+20)});
+        if(r.error){$('out').textContent=r.error;return}
+        added+=r.added; failed=failed.concat(r.failed||[]);
+      }catch(e){$('out').textContent='Could not reach the server. Check the URL and your connection.';return}
+    }
+    $('out').textContent='Added '+added+' of '+items.length+'.'+(failed.length?'\nNot added (missing Q or A):\n'+failed.join('\n'):'');
+    if(!failed.length)$('data').value='';
+  };
+
+  $('list').onclick=function(){
+    $('out').textContent='Loading…';
+    call({action:'unanswered'}).then(function(r){
+      if(r.error){$('out').textContent=r.error;return}
+      var box=$('un');box.innerHTML='';
+      $('out').textContent=r.items.length?'Tap a question to add its answer:':'No unanswered questions.';
+      r.items.forEach(function(q){
+        var b=document.createElement('button');b.className='q';b.textContent=q;
+        b.onclick=function(){
+          var simpler=q.slice(-SUF.length)===SUF, base=simpler?q.slice(0,-SUF.length):q;
+          var t=$('data').value; if(t&&!/\n\s*$/.test(t))t+='\n';
+          $('data').value=t+'Q: '+base+'\n'+(simpler?'L: 2\n':'')+'A: ';
+          $('data').focus();
+        };
+        box.appendChild(b);
+      });
+    }).catch(function(){$('out').textContent='Could not reach the server.'});
+  };
+})();
+</script>
+</body>
+</html>
