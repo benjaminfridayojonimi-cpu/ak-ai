@@ -56,7 +56,7 @@ A: It is a collection of old writings that Christians read to learn about God.</
     var url=$('url').value.trim().replace(/\/$/,''),anon=$('anon').value.trim();
     try{localStorage.setItem('ak_url',url);localStorage.setItem('ak_anon',anon)}catch(e){}
     body.admin_key=$('admin').value;
-    return fetch(url+'/functions/v1/teach',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+anon,'apikey':anon},body:JSON.stringify(body)}).then(function(r){return r.json()});
+    return fetch(url+'/functions/v1/teach-',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+anon,'apikey':anon},body:JSON.stringify(body)}).then(function(r){return r.json()});
   }
 
   function parse(txt){
