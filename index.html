@@ -58,6 +58,8 @@ footer{display:flex;align-items:center;gap:8px;padding:8px 10px 10px;flex:none}
 .go.typed .send{display:block}.go.typed .mic{display:none}
 #toast{position:fixed;left:50%;bottom:calc(86px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:#1d3239;color:var(--ink);padding:9px 16px;border-radius:20px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
+.fb{align-self:flex-start;display:flex;gap:6px;margin:-2px 0 4px 8px;color:var(--muted);font-size:13px}
+.fb button{min-width:40px;height:34px;border-radius:17px;background:var(--field);border:1px solid var(--line,#223540);font-size:16px}
 @media (prefers-reduced-motion:reduce){.typing i{animation:none}#toast{transition:none}}
 </style>
 </head>
@@ -118,10 +120,24 @@ footer{display:flex;align-items:center;gap:8px;padding:8px 10px 10px;flex:none}
   function sid(){var k='ak_ai_session',v=null;try{v=localStorage.getItem(k);if(!v){v=(window.crypto&&crypto.randomUUID)?crypto.randomUUID():String(Date.now())+Math.random().toString(16).slice(2);localStorage.setItem(k,v)}}catch(e){}return v||'anon-'+Date.now()}
   var session=sid();
   function ask(t){
-    if(!CONFIG.SUPABASE_URL){return new Promise(function(res){setTimeout(function(){res(replies[n++%replies.length])},1000)})}
+    if(!CONFIG.SUPABASE_URL){return new Promise(function(res){setTimeout(function(){res({answer:replies[n++%replies.length],kid:null})},1000)})}
     return fetch(CONFIG.SUPABASE_URL+'/functions/v1/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+CONFIG.SUPABASE_ANON_KEY,'apikey':CONFIG.SUPABASE_ANON_KEY},body:JSON.stringify({session_id:session,message:t})})
-      .then(function(r){return r.json()}).then(function(j){return j.answer||j.error||'Something went wrong. Try again.'})
-      .catch(function(){return 'I can’t reach the server. Check your connection and try again.'});
+      .then(function(r){return r.json()}).then(function(j){return {answer:j.answer||j.error||'Something went wrong. Try again.',kid:j.kid||null,small:!!j.small}})
+      .catch(function(){return {answer:'I can’t reach the server. Check your connection and try again.',kid:null,err:true}});
+  }
+
+  function rate(m,kid,q){
+    if(!CONFIG.SUPABASE_URL)return;
+    var row=document.createElement('div');row.className='fb';
+    [['up','👍','Good answer'],['down','👎','Wrong or unhelpful']].forEach(function(x){
+      var b=document.createElement('button');b.type='button';b.textContent=x[1];b.setAttribute('aria-label',x[2]);
+      b.onclick=function(){
+        row.textContent='Thanks for your feedback';
+        fetch(CONFIG.SUPABASE_URL+'/functions/v1/chat',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+CONFIG.SUPABASE_ANON_KEY,'apikey':CONFIG.SUPABASE_ANON_KEY},body:JSON.stringify({action:'feedback',session_id:session,kid:kid,value:x[0],question:q})}).catch(function(){});
+      };
+      row.appendChild(b);
+    });
+    m.after(row);chat.scrollTop=chat.scrollHeight;
   }
 
   function send(){
@@ -130,7 +146,7 @@ footer{display:flex;align-items:center;gap:8px;padding:8px 10px 10px;flex:none}
     add('me',t); box.value=''; go.classList.remove('typed'); go.setAttribute('aria-label','Voice message');
     var ty=document.createElement('div'); ty.className='msg bot typing'; ty.innerHTML='<i></i><i></i><i></i>';
     chat.appendChild(ty); chat.scrollTop=chat.scrollHeight;
-    ask(t).then(function(r){ty.remove();add('bot',r)});
+    ask(t).then(function(r){ty.remove();var m=add('bot',r.answer);if(!r.err&&!r.small)rate(m,r.kid,t)});
   }
 
   box.addEventListener('input',function(){

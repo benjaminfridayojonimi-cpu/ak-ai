@@ -39,6 +39,8 @@ A: It is a collection of old writings that Christians read to learn about God.</
 <label for="admin">Admin key (not saved)</label>
 <input id="admin" type="password" autocomplete="off">
 
+<label for="qf">Load a .txt file (optional)</label>
+<input id="qf" type="file" accept=".txt,text/plain">
 <label for="data">Your information</label>
 <textarea id="data" placeholder="Q: ...&#10;A: ...&#10;---&#10;Q: ...&#10;A: ..."></textarea>
 <button id="add">Add to AK AI</button>
@@ -78,6 +80,8 @@ A: It is a collection of old writings that Christians read to learn about God.</
     return items;
   }
 
+  $('qf').onchange=function(){var f=this.files[0];if(!f)return;f.text().then(function(t){$('data').value=t;$('out').textContent='Loaded '+f.name+'. Tap Add to AK AI.'})};
+
   $('add').onclick=async function(){
     var items=parse($('data').value);
     if(!items.length){$('out').textContent='Nothing to add. Use the Q: and A: format.';return}
@@ -90,7 +94,7 @@ A: It is a collection of old writings that Christians read to learn about God.</
         added+=r.added; failed=failed.concat(r.failed||[]);
       }catch(e){$('out').textContent='Could not reach the server. Check the URL and your connection.';return}
     }
-    $('out').textContent='Added '+added+' of '+items.length+'.'+(failed.length?'\nNot added (missing Q or A):\n'+failed.join('\n'):'');
+    $('out').textContent='Added '+added+' of '+items.length+'.'+(failed.length?'\nNot added (missing Q or A, or the answer is under 120 characters):\n'+failed.join('\n'):'');
     if(!failed.length)$('data').value='';
   };
 
