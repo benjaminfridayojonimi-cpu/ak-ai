@@ -376,6 +376,11 @@ ready.catch(()=>{});
   }
 
   function $(id){return document.getElementById(id)}
+  function say(t){toast.textContent=t;toast.classList.add('on');clearTimeout(tt);tt=setTimeout(function(){toast.classList.remove('on')},2200)}
+  function add(who,text){
+    var m=document.createElement('div');m.className='msg '+who;m.textContent=text;
+    chat.appendChild(m);chat.scrollTop=chat.scrollHeight;return m;
+  }
   var blank=$('empty').outerHTML,chats=[],cur={m:[]};
   try{chats=JSON.parse(localStorage.getItem('ak_ai_chats'))||[]}catch(e){}
   function keep(c,who,text){
