@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Teach AK AI</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --bg:#0b141b; --bar:#0f1b22; --field:#16252d; --bot:#1b2830; --me:#196644;
+  --ink:#eef6f3; --muted:#8aa3a0; --accent:#196644; --ok:#37c47f; --bad:#ff6b6b;
+  color-scheme:dark; box-sizing:border-box;
+}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  padding:0 0 40px;padding-top:env(safe-area-inset-top,0px)}
+header{background:var(--bar);padding:14px 16px;font-size:20px;font-weight:600;position:sticky;top:0;z-index:2}
+header small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+main{padding:14px 16px;max-width:640px;margin:0 auto}
+.card{background:var(--bot);border-radius:14px;padding:14px;margin:0 0 14px}
+h2{margin:0 0 8px;font-size:17px}
+label{display:block;margin:10px 0 4px;color:var(--muted);font-size:14px}
+input[type=text],input[type=password],textarea{width:100%;background:var(--field);color:var(--ink);border:1px solid #2a3d46;
+  border-radius:10px;padding:10px 12px;font:inherit;outline:none}
+textarea{min-height:96px;resize:vertical}
+input[type=file]{width:100%;color:var(--muted)}
+button{background:var(--accent);color:#fff;border:0;border-radius:22px;padding:11px 20px;font:inherit;font-weight:600;margin-top:12px}
+button.alt{background:#2a3d46}
+button:disabled{opacity:.5}
+.tabs{display:flex;gap:8px;margin:0 0 14px}
+.tabs button{flex:1;margin:0;padding:10px 6px;background:var(--field);font-weight:500}
+.tabs button.on{background:var(--accent);font-weight:700}
+.pane{display:none}.pane.on{display:block}
+#state{font-size:14px;margin-top:8px}
+.ok{color:var(--ok)}.bad{color:var(--bad)}
+#log{font-size:14px;color:var(--muted)}
+#log div{padding:4px 0;border-top:1px solid #243740}
+.note{font-size:13px;color:var(--muted);margin-top:8px}
+</style>
+</head>
+<body>
+<header>Teach AK AI<small>Only you can save here. Everything goes to your private box.</small></header>
+<main>
+
+<div class="card" id="keycard">
+  <h2>1. Your key</h2>
+  <label for="tok">Paste your key (starts with github_pat_)</label>
+  <input id="tok" type="password" autocomplete="current-password" autocapitalize="off" spellcheck="false">
+  <label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="rem"> Remember the key on this phone</label>
+  <button id="check">Check key</button>
+  <div id="state"></div>
+  <div class="note">The key is never saved in this page. It stays only in your phone. Tick "Remember" only on your own phone.</div>
+</div>
+
+<div class="tabs">
+  <button class="on" data-p="qa">Q&amp;A</button>
+  <button data-p="lib">Books &amp; notes</button>
+  <button data-p="fix">Fix an answer</button>
+</div>
+
+<div class="pane on" id="qa">
+  <div class="card">
+    <h2>Add a question and answer</h2>
+    <label for="q">Question</label>
+    <input id="q" type="text" autocomplete="off">
+    <label for="a">Answer (add other ways to say it on new lines)</label>
+    <textarea id="a"></textarea>
+    <button id="saveQa" class="save">Save Q&amp;A</button>
+  </div>
+</div>
+
+<div class="pane" id="lib">
+  <div class="card">
+    <h2>Add a textbook or notes</h2>
+    <label for="t">Title</label>
+    <input id="t" type="text" autocomplete="off">
+    <label for="body">Paste the text here</label>
+    <textarea id="body"></textarea>
+    <button id="saveText" class="save">Save text</button>
+    <label for="f">Or choose a file (text, PDF, Word, picture...)</label>
+    <input id="f" type="file">
+    <button id="saveFile" class="save alt">Save file</button>
+    <div class="note">Files bigger than 20 MB are refused.</div>
+  </div>
+</div>
+
+<div class="pane" id="fix">
+  <div class="card">
+    <h2>Fix a wrong answer</h2>
+    <label for="fq">The question you asked</label>
+    <input id="fq" type="text" autocomplete="off">
+    <label for="fw">What AK AI said (wrong)</label>
+    <textarea id="fw" style="min-height:64px"></textarea>
+    <label for="fr">The right answer</label>
+    <textarea id="fr" style="min-height:64px"></textarea>
+    <button id="saveFix" class="save">Save correction</button>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Saved today</h2>
+  <div id="log">Nothing yet.</div>
+</div>
+
+</main>
+<script>
+(function(){
+  var OWNER='benjaminfridayojonimi-cpu', REPO='ak-ai-data', API='https://api.github.com';
+  var token='', ready=false;
+  function $(id){return document.getElementById(id)}
+
+  /* optional remember (off unless ticked) */
+  try{var saved=localStorage.getItem('ak_ai_key'); if(saved){$('tok').value=saved;$('rem').checked=true}}catch(e){}
+
+  document.querySelectorAll('.tabs button').forEach(function(b){
+    b.onclick=function(){
+      document.querySelectorAll('.tabs button').forEach(function(x){x.classList.remove('on')});
+      document.querySelectorAll('.pane').forEach(function(x){x.classList.remove('on')});
+      b.classList.add('on'); $(b.getAttribute('data-p')).classList.add('on');
+    };
+  });
+
+  function state(msg,cls){var s=$('state');s.textContent=msg;s.className=cls||''}
+  function head(){return {'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}}
+
+  function stamp(){
+    var d=new Date(),p=function(n,l){return String(n).padStart(l||2,'0')};
+    return d.getUTCFullYear()+p(d.getUTCMonth()+1)+p(d.getUTCDate())+'-'+p(d.getUTCHours())+p(d.getUTCMinutes())+p(d.getUTCSeconds())+p(d.getUTCMilliseconds(),3);
+  }
+  function safe(n){return String(n||'file').replace(/[^A-Za-z0-9._-]+/g,'_').replace(/^_+|_+$/g,'').slice(0,80)||'file'}
+  function utf8b64(s){
+    var bytes=new TextEncoder().encode(s),bin='';
+    for(var i=0;i<bytes.length;i+=8192) bin+=String.fromCharCode.apply(null,bytes.subarray(i,i+8192));
+    return btoa(bin);
+  }
+  function fileb64(f){
+    return new Promise(function(res,rej){
+      var r=new FileReader();
+      r.onload=function(){res(String(r.result).split(',')[1]||'')};
+      r.onerror=function(){rej(new Error('Could not read the file'))};
+      r.readAsDataURL(f);
+    });
+  }
+  function put(path,b64,msg){
+    if(!ready) return Promise.reject(new Error('First tap "Check key" and wait for the green message.'));
+    var url=API+'/repos/'+OWNER+'/'+REPO+'/contents/'+path.split('/').map(encodeURIComponent).join('/');
+    return fetch(url,{method:'PUT',headers:Object.assign({'Content-Type':'application/json'},head()),
+      body:JSON.stringify({message:msg,content:b64})})
+    .then(function(r){
+      if(r.ok) return r.json();
+      return r.json().catch(function(){return {}}).then(function(j){
+        throw new Error(r.status===401?'The key was refused. Make a new key.':r.status===403||r.status===404?'The key cannot save to ak-ai-data.':(j.message||('Error '+r.status)));
+      });
+    });
+  }
+  function logLine(t,bad){
+    var l=$('log'); if(l.textContent==='Nothing yet.') l.textContent='';
+    var d=document.createElement('div'); d.textContent=(new Date()).toLocaleTimeString()+'  '+t; if(bad)d.className='bad';
+    l.insertBefore(d,l.firstChild);
+  }
+  function busy(on){document.querySelectorAll('.save').forEach(function(b){b.disabled=on})}
+  function run(label,fn,after){
+    busy(true);
+    fn().then(function(){logLine('Saved: '+label);if(after)after()})
+      .catch(function(e){logLine(label+' - '+e.message,true)})
+      .then(function(){busy(false)});
+  }
+
+  $('check').onclick=function(){
+    token=$('tok').value.trim(); ready=false;
+    if(!token){state('Paste your key first.','bad');return}
+    state('Checking...');
+    fetch(API+'/repos/'+OWNER+'/'+REPO,{headers:head()}).then(function(r){
+      if(!r.ok) throw new Error(r.status===401?'The key was refused. Make a new key.':'Cannot open ak-ai-data with this key.');
+      return r.json();
+    }).then(function(j){
+      if(!j.private) throw new Error('STOP: ak-ai-data is not private. Nothing was saved.');
+      if(!(j.permissions&&j.permissions.push)) throw new Error('This key cannot save files. It needs Contents: Read and write.');
+      ready=true; state('Connected to your private box. You can save now.','ok');
+      try{ if($('rem').checked) localStorage.setItem('ak_ai_key',token); else localStorage.removeItem('ak_ai_key') }catch(e){}
+    }).catch(function(e){state(e.message,'bad')});
+  };
+
+  $('saveQa').onclick=function(){
+    var q=$('q').value.trim(), a=$('a').value.split('\n').map(function(x){return x.trim()}).filter(Boolean);
+    if(!q||!a.length){logLine('Write the question and at least one answer.',true);return}
+    var text='Q: '+q.replace(/\s+/g,' ')+'\n'+a.map(function(x){return 'A: '+x}).join('\n')+'\n';
+    run('Q&A "'+q.slice(0,30)+'"',function(){return put('qa/'+stamp()+'.txt',utf8b64(text),'Add Q&A')},
+      function(){$('q').value='';$('a').value=''});
+  };
+  $('saveText').onclick=function(){
+    var t=$('t').value.trim(), b=$('body').value;
+    if(!t||!b.trim()){logLine('Write a title and paste some text.',true);return}
+    run('Text "'+t.slice(0,30)+'"',function(){return put('library/'+stamp()+'-'+safe(t)+'.txt',utf8b64('# '+t+'\n\n'+b),'Add text')},
+      function(){$('t').value='';$('body').value=''});
+  };
+  $('saveFile').onclick=function(){
+    var f=$('f').files[0];
+    if(!f){logLine('Choose a file first.',true);return}
+    if(f.size>20*1024*1024){logLine('That file is bigger than 20 MB.',true);return}
+    run('File '+f.name,function(){return fileb64(f).then(function(b){return put('library/'+stamp()+'-'+safe(f.name),b,'Add file')})},
+      function(){$('f').value=''});
+  };
+  $('saveFix').onclick=function(){
+    var q=$('fq').value.trim(), w=$('fw').value.trim(), r=$('fr').value.trim();
+    if(!q||!r){logLine('Write the question and the right answer.',true);return}
+    var text='Q: '+q.replace(/\s+/g,' ')+'\nWRONG: '+w.replace(/\s+/g,' ')+'\nA: '+r.replace(/\s+/g,' ')+'\n';
+    run('Correction "'+q.slice(0,30)+'"',function(){return put('corrections/'+stamp()+'.txt',utf8b64(text),'Add correction')},
+      function(){$('fq').value='';$('fw').value='';$('fr').value=''});
+  };
+})();
+</script>
+</body>
+</html>
