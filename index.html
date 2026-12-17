@@ -279,6 +279,11 @@ async function respond(msg,box){
   }
   last=find(msg); n=0;
   if(last) return last[0];
+  const g=clean(msg);
+  if(/^(hi|hello|hey|hi there|hello there|good (morning|afternoon|evening))$/.test(g)) return 'Hello! How can I help you today?';
+  if(/^(how are you|how are you doing)$/.test(g)) return 'I am fine, thank you. How can I help you?';
+  if(/^(thanks|thank you|thank you very much)$/.test(g)) return 'You are welcome!';
+  if(/^(bye|goodbye|good night)$/.test(g)) return 'Goodbye! Talk to you soon.';
   return "I don't know this yet. Please teach me.";
 }
 
