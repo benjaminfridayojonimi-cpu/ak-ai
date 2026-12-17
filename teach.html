@@ -66,6 +66,7 @@ button:disabled{opacity:.5}
     <input id="q" type="text" autocomplete="off">
     <label for="a">Answer (add other ways to say it on new lines)</label>
     <textarea id="a"></textarea>
+    <label style="display:flex;gap:8px;align-items:flex-start;color:var(--ink)"><input type="checkbox" id="pub" style="margin-top:4px"> <span>Make this answer public. Anyone on the website will be able to see it. Leave this off to keep it private.</span></label>
     <button id="saveQa" class="save">Save Q&amp;A</button>
   </div>
 </div>
@@ -186,8 +187,9 @@ button:disabled{opacity:.5}
     var q=$('q').value.trim(), a=$('a').value.split('\n').map(function(x){return x.trim()}).filter(Boolean);
     if(!q||!a.length){logLine('Write the question and at least one answer.',true);return}
     var text='Q: '+q.replace(/\s+/g,' ')+'\n'+a.map(function(x){return 'A: '+x}).join('\n')+'\n';
-    run('Q&A "'+q.slice(0,30)+'"',function(){return put('qa/'+stamp()+'.txt',utf8b64(text),'Add Q&A')},
-      function(){$('q').value='';$('a').value=''});
+    var isPub=$('pub').checked, folder=isPub?'qa-public/':'qa/';
+    run((isPub?'PUBLIC ':'private ')+'Q&A "'+q.slice(0,30)+'"',function(){return put(folder+stamp()+'.txt',utf8b64(text),'Add Q&A')},
+      function(){$('q').value='';$('a').value='';$('pub').checked=false});
   };
   $('saveText').onclick=function(){
     var t=$('t').value.trim(), b=$('body').value;
