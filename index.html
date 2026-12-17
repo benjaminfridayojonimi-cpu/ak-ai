@@ -454,5 +454,56 @@ ready.catch(()=>{});
   box.addEventListener('focus',function(){setTimeout(function(){chat.scrollTop=chat.scrollHeight},300)});
 })();
 </script>
+<style>
+#adm{border-top:1px solid #243740;margin-bottom:10px;padding-top:6px}
+#adm input{width:100%;box-sizing:border-box;margin:4px 0;padding:10px;border-radius:10px;border:1px solid #2a3d46;background:var(--field);color:var(--ink);font:inherit}
+#adm a{display:block;padding:12px;border-radius:10px;color:var(--ink);text-decoration:none;background:var(--field);margin:4px 0}
+#adm [hidden]{display:none!important}
+#adm small{display:block;color:var(--muted);padding:2px 4px}
+</style>
+<script>
+(function(){
+  var URL_='https://rzoiysfjgovulswrovwl.supabase.co', KEY='sb_publishable_fn5uAj857aZ4A5upFJP1kg_SDBNTyT-';
+  var OWNER='fac6ba27b99d6ea7d495177b9467d42f03598481ce93f8bfe4f1b4bf87fc7c82', STORE='ak_ai_login';
+  var nav=document.querySelector('#past nav'); if(!nav) return;
+  var box=document.createElement('div'); box.id='adm';
+  box.innerHTML='<a id="a1" href="teach.html" hidden>Admin 1</a><a id="a2" href="bulk.html" hidden>Admin 2</a>'+
+    '<button type="button" id="lin">Log in</button><div id="lf" hidden>'+
+    '<input id="le" type="email" placeholder="Email address" autocomplete="username">'+
+    '<input id="lp" type="password" placeholder="Password" autocomplete="current-password" hidden>'+
+    '<button type="button" id="ln">Next</button></div><button type="button" id="lout" hidden>Log out</button><small id="lm"></small>';
+  nav.insertBefore(box,nav.children[1]||null);
+  function $(i){return document.getElementById(i)}
+  function note(t){$('lm').textContent=t||''}
+  async function isOwner(user){
+    if(!user||!user.email||!(user.email_confirmed_at||user.confirmed_at)) return false;
+    var d=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(user.email.toLowerCase()));
+    return Array.from(new Uint8Array(d)).map(function(b){return b.toString(16).padStart(2,'0')}).join('')===OWNER;
+  }
+  function show(inn,owner){
+    $('a1').hidden=$('a2').hidden=!owner; $('lin').hidden=inn; $('lout').hidden=!inn; $('lf').hidden=true;
+  }
+  async function token(type,body){
+    var r=await fetch(URL_+'/auth/v1/token?grant_type='+type,{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify(body)});
+    var j=await r.json().catch(function(){return {}});
+    if(!r.ok){var e=new Error(j.error_description||j.msg||'Could not log in.');e.status=r.status;throw e}
+    try{localStorage.setItem(STORE,j.refresh_token)}catch(e){}
+    show(true,await isOwner(j.user));
+  }
+  $('lin').onclick=function(){$('lf').hidden=false;$('lin').hidden=true;note('')};
+  $('ln').onclick=async function(){
+    var em=$('le').value.trim().toLowerCase(), pw=$('lp');
+    if(!em){note('Enter your email.');return}
+    if(pw.hidden){pw.hidden=false;this.textContent='Log in';pw.focus();return}
+    if(!pw.value){note('Enter your password.');return}
+    note('Checking...');
+    try{await token('password',{email:em,password:pw.value});pw.value='';note('')}
+    catch(e){note(e.status===400?'Incorrect email or password.':'No connection. Try again.')}
+  };
+  $('lout').onclick=function(){try{localStorage.removeItem(STORE)}catch(e){} show(false,false);note('')};
+  var rt=null; try{rt=localStorage.getItem(STORE)}catch(e){}
+  if(rt) token('refresh_token',{refresh_token:rt}).catch(function(e){if(e.status===400){try{localStorage.removeItem(STORE)}catch(x){}}});
+})();
+</script>
 </body>
 </html>
