@@ -279,11 +279,7 @@ async function respond(msg,box){
   }
   last=find(msg); n=0;
   if(last) return last[0];
-  const tag='(my guess, may be wrong) ';
-  const ids=T.encode('User: '+msg+'\nAssistant:').slice(-(M.BLOCK-60));
-  let text='';
-  await generate(ids,100,false,s=>{text=s;box.textContent=tag+s;document.getElementById('chat').scrollTop=1e9});
-  return tag+text;
+  return "I don't know this yet. Please teach me.";
 }
 
 const ready=(async()=>{
