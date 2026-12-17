@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>AK AI bulk upload</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;padding:16px;background:#0b141b;color:#eef6f3;font:16px/1.45 system-ui,sans-serif}
+main{max-width:640px;margin:0 auto}
+.card{background:#1b2830;border-radius:14px;padding:14px;margin-bottom:14px}
+.note{color:#8aa3a0;font-size:14px;margin-top:8px}
+input[type=password],input[type=file]{width:100%;box-sizing:border-box;background:#16252d;color:#eef6f3;border:1px solid #2a3d46;border-radius:10px;padding:10px;margin-top:6px}
+label{display:block;margin-top:12px}
+button{background:#196644;color:#fff;border:0;border-radius:22px;padding:11px 24px;font:inherit;font-weight:600;margin-top:12px}
+button:disabled{opacity:.5}
+.ok{color:#37c47f}.bad{color:#ff6b6b}
+</style>
+</head>
+<body>
+<main>
+<h2>Add many questions at once</h2>
+<div class="card">
+<label for="tok">Your key</label>
+<input id="tok" type="password" autocapitalize="off" spellcheck="false">
+<div class="note">Filled in by itself if you ticked "Remember" on the teach page.</div>
+<label for="bf">Choose a .txt or .csv file</label>
+<input id="bf" type="file" accept=".txt,.csv,text/plain,text/csv">
+<div class="note">Text file: a line starting "Q:" then a line starting "A:". CSV file: question in the first column, answer in the second.</div>
+<label><input type="checkbox" id="pub"> Make ALL answers in this file public. Leave off to keep them private.</label>
+<button id="save">Save all</button>
+<div id="prog" class="note"></div>
+</div>
+</main>
+<script>
+(function(){
+var REPO='https://api.github.com/repos/benjaminfridayojonimi-cpu/ak-ai-data';
+function $(i){return document.getElementById(i)}
+try{$('tok').value=localStorage.getItem('ak_ai_key')||''}catch(e){}
+/* PARSE START */
+function parseTxt(text){
+  var out=[],q=null,a=[];
+  function end(){if(q&&a.length)out.push([q,a])}
+  text.split(/\r\n|\n|\r/).forEach(function(line){
+    line=line.trim();
+    if(/^q:/i.test(line)){end();q=line.slice(2).trim();a=[]}
+    else if(/^a:/i.test(line)&&q){var x=line.slice(2).trim();if(x)a.push(x)}
+  });
+  end();return out;
+}
+function parseCsv(text){
+  var rows=[],row=[],c='',inq=false;
+  for(var i=0;i<text.length;i++){
+    var ch=text[i];
+    if(inq){if(ch==='"'){if(text[i+1]==='"'){c+='"';i++}else inq=false}else c+=ch}
+    else if(ch==='"'&&c==='')inq=true;
+    else if(ch===','){row.push(c);c=''}
+    else if(ch==='\n'||ch==='\r'){if(ch==='\r'&&text[i+1]==='\n')i++;row.push(c);rows.push(row);row=[];c=''}
+    else c+=ch;
+  }
+  if(c!==''||row.length){row.push(c);rows.push(row)}
+  function one(x){return String(x||'').replace(/\s+/g,' ').trim()}
+  return rows.map(function(r){return [one(r[0]),r.slice(1).map(one).filter(Boolean)]})
+    .filter(function(p,i){return p[0]&&p[1].length&&!(i===0&&/^questions?$/i.test(p[0]))});
+}
+/* parts stay under 900 KB so the export notebook can read them */
+function parts(pairs){
+  var enc=new TextEncoder(),out=[],cur='',size=0,n=0;
+  pairs.forEach(function(p){
+    var t='Q: '+p[0]+'\n'+p[1].map(function(x){return 'A: '+x}).join('\n')+'\n';
+    var b=enc.encode(t).length;
+    if(cur&&size+b>900000){out.push({text:cur,count:n});cur='';size=0;n=0}
+    cur+=t;size+=b;n++;
+  });
+  if(cur)out.push({text:cur,count:n});
+  return out;
+}
+/* PARSE END */
+function b64(s){
+  var by=new TextEncoder().encode(s),bin='';
+  for(var i=0;i<by.length;i+=8192)bin+=String.fromCharCode.apply(null,by.subarray(i,i+8192));
+  return btoa(bin);
+}
+function say(t,c){var p=$('prog');p.textContent=t;p.className='note '+(c||'')}
+$('save').onclick=async function(){
+  var token=$('tok').value.trim(), f=$('bf').files[0], done=0, total=0;
+  if(!token){say('Paste your key first.','bad');return}
+  if(!f){say('Choose a file first.','bad');return}
+  if(!/\.(txt|csv)$/i.test(f.name)){say('Only .txt or .csv files work here.','bad');return}
+  if(f.size>50*1024*1024){say('That file is bigger than 50 MB. Split it first.','bad');return}
+  var head={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json'};
+  $('save').disabled=true;
+  try{
+    say('Checking...');
+    var r=await fetch(REPO,{headers:head});
+    if(!r.ok)throw new Error('The key was refused or cannot open ak-ai-data.');
+    if(!(await r.json()).private)throw new Error('STOP: ak-ai-data is not private.');
+    var text=(await f.text()).replace(/^\uFEFF/,'');
+    var pairs=/\.csv$/i.test(f.name)?parseCsv(text):parseTxt(text);
+    total=pairs.length;
+    if(!total)throw new Error('No questions found. Check the file layout.');
+    var pub=$('pub').checked;
+    if(pub&&!confirm('Make '+total+' answers PUBLIC?'))throw new Error('Cancelled.');
+    var list=parts(pairs), id=Date.now();
+    for(var i=0;i<list.length;i++){
+      say('Saving part '+(i+1)+' of '+list.length+'... keep this page open.');
+      var res=await fetch(REPO+'/contents/'+(pub?'qa-public/':'qa/')+id+'-bulk'+(i+1)+'.txt',
+        {method:'PUT',headers:head,body:JSON.stringify({message:'Add Q&A in bulk',content:b64(list[i].text)})});
+      if(!res.ok)throw new Error('GitHub error '+res.status+'.');
+      done+=list[i].count;
+    }
+    say('Done. Saved '+done+(pub?' PUBLIC':' private')+' questions.','ok');
+    $('bf').value='';$('pub').checked=false;
+  }catch(e){say(e.message+(total?' Saved '+done+' of '+total+'.':''),'bad')}
+  $('save').disabled=false;
+};
+})();
+</script>
+</body>
+</html>
