@@ -1,3 +1,12 @@
+function nice(q){
+  var w=q.filter(function(x){return !/^\d+$/.test(x)});
+  var n=q.filter(function(x){return /^\d+$/.test(x)});
+  if(w.indexOf('verse')>-1){
+    w=w.filter(function(x){return x!=='verse'});
+    if(n.length) return w.join(' ')+' '+n[0]+' verse '+(n[1]||n[0]);
+  }
+  return w.concat(n).join(' ');
+}
 window.find=function(msg){
   var k=[...key(msg)];
   if(!k.length) return null;
@@ -9,7 +18,7 @@ window.find=function(msg){
     if(bad) return;
     var s=hit/(k.length+q.length-hit);
     if(s>=.75&&s>sureS){sure=b[1];sureS=s}
-    if(hit>=2&&hit/k.length>=.6) maybe.push([s,q.join(' ')]);
+    if(hit>=2&&hit/k.length>=.6) maybe.push([s,nice(q)]);
   });
   if(sure) return sure;
   if(!maybe.length) return null;
